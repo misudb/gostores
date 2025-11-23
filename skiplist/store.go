@@ -52,18 +52,21 @@ func NewJSONStore[V any]() *Store[string, V] {
 	)
 }
 
+// BinaryMarshaler is an interface combining BinaryMarshaler and BinaryUnmarshaler
+type BinaryMarshaler interface {
+	encoding.BinaryMarshaler
+	encoding.BinaryUnmarshaler
+}
+
 // NewBinaryStore creates a Store with string keys and BinaryMarshaler values
-func NewBinaryStore[V encoding.BinaryMarshaler]() *Store[string, V] {
+func NewBinaryStore[V BinaryMarshaler]() *Store[string, V] {
 	return NewStore(
 		func(k string) []byte { return []byte(k) },
 		func(v V) ([]byte, error) { return v.MarshalBinary() },
 		func(b []byte) (V, error) {
 			var v V
-			if unmarshaler, ok := any(v).(encoding.BinaryUnmarshaler); ok {
-				err := unmarshaler.UnmarshalBinary(b)
-				return v, err
-			}
-			return v, fmt.Errorf("type does not implement BinaryUnmarshaler")
+			err := v.UnmarshalBinary(b)
+			return v, err
 		},
 	)
 }
@@ -115,24 +118,4 @@ func (s *Store[K, V]) Len() int {
 // Clear removes all entries
 func (s *Store[K, V]) Clear() {
 	s.sl.Clear()
-}
-
-// Range iterates over all key-value pairs
-func (s *Store[K, V]) Range(fn func(key K, value V) bool) error {
-	var rangeErr error
-	s.sl.Range(func(keyBytes, valueBytes []byte) bool {
-		// Note: This is a simplified conversion - in production, you'd need
-		// proper key deserialization too
-		value, err := s.bytesToValue(valueBytes)
-		if err != nil {
-			rangeErr = fmt.Errorf("failed to deserialize value: %w", err)
-			return false
-		}
-		// For this simple implementation, we can't easily convert bytes back to K
-		// without additional metadata. This is a limitation of the generic approach.
-		// Users should use the base SkipList directly for Range operations.
-		_ = value
-		return true
-	})
-	return rangeErr
 }
